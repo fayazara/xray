@@ -4,6 +4,8 @@ A small Chrome extension that shows follower counts (and a few other signals) ne
 
 It works by reading the data X already loads on the page — no API keys, no extra requests.
 
+![XRay: follower counts, badges and private notes on X](assets/xray-bento.png)
+
 ## Features
 
 - Follower count next to every profile (timeline, quotes, reposts, detail view,
@@ -11,6 +13,7 @@ It works by reading the data X already loads on the page — no API keys, no ext
 - "New account" badge for accounts younger than a threshold you pick
 - "Follows you" badge
 - Private personal tags and notes, stored only in the browser
+- A searchable list of everyone you've tagged, right in the popup
 - Compact (`1.2K`) or full (`1.2K followers`) display
 - Light/dark theme aware
 
