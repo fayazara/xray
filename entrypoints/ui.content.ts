@@ -12,6 +12,8 @@ interface UserInfo {
   followers?: number;
   createdAt?: number; // ms epoch
   followsYou?: boolean;
+  avatar?: string; // profile image URL
+  name?: string; // display name
 }
 
 // Runs in the isolated world (default). Receives user data from the MAIN-world
@@ -55,12 +57,63 @@ export default defineContentScript({
         next.followsYou = data.followsYou;
         changed = true;
       }
+      // Avatar and name are only used by the editor and the popup's people
+      // list, so they don't need a timeline re-render.
+      if (typeof data.avatar === 'string') next.avatar = data.avatar;
+      if (typeof data.name === 'string') next.name = data.name;
+      users.set(key, next);
+      if (changed) scheduleInject();
 
-      if (changed) {
-        users.set(key, next);
-        scheduleInject();
-      }
+      // Keep the saved snapshot of anyone you've tagged up to date, so the
+      // popup can show their name, avatar and follower count.
+      if (personalProfiles[key]) queueSnapshot(key, data.screenName);
     });
+
+    // ---- saved-profile snapshots -----------------------------------------
+    // Batched and written at most every few seconds: X can deliver the same
+    // user many times per page, and each storage write wakes every listener.
+    const pendingSnapshots = new Map<string, string>(); // key -> handle
+    let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
+
+    function snapshotFor(key: string, handle: string) {
+      const info = users.get(key);
+      return {
+        handle,
+        ...(info?.name !== undefined && { name: info.name }),
+        ...(info?.avatar !== undefined && { avatar: info.avatar }),
+        ...(info?.followers !== undefined && { followers: info.followers }),
+      };
+    }
+
+    function queueSnapshot(key: string, handle: string) {
+      const saved = personalProfiles[key];
+      const snap = snapshotFor(key, handle);
+      const stale =
+        saved.handle !== snap.handle ||
+        (snap.name !== undefined && saved.name !== snap.name) ||
+        (snap.avatar !== undefined && saved.avatar !== snap.avatar) ||
+        (snap.followers !== undefined && saved.followers !== snap.followers);
+      if (!stale) return;
+      pendingSnapshots.set(key, handle);
+      snapshotTimer ??= setTimeout(() => void flushSnapshots(), 3000);
+    }
+
+    async function flushSnapshots() {
+      snapshotTimer = undefined;
+      const batch = [...pendingSnapshots];
+      pendingSnapshots.clear();
+      // Re-read so we never clobber a note saved in another tab meanwhile.
+      const next = { ...(await personalProfilesItem.getValue()) };
+      let wrote = false;
+      for (const [key, handle] of batch) {
+        if (!next[key]) continue; // deleted in the meantime
+        next[key] = { ...next[key], ...snapshotFor(key, handle), seenAt: Date.now() };
+        wrote = true;
+      }
+      if (!wrote) return;
+      personalProfiles = next;
+      await personalProfilesItem.setValue(next).catch(() => {});
+    }
 
     // ---- react to settings changing ------------------------------------
     displayModeItem.watch((v) => {
@@ -96,15 +149,13 @@ export default defineContentScript({
       font: 'var(--x-font-sans, TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif)',
       fg: 'var(--x-fg-primary, #000)',
       fgSecondary: 'var(--x-fg-secondary, #666)',
-      fgBrand: 'var(--x-fg-brand, #1d9bf0)',
       fgInverted: 'var(--x-fg-inverted, #fff)',
       fgDestructive: 'var(--x-fg-destructive, #f4212e)',
       bgModal: 'var(--x-bg-modal, #fff)',
       bgInputs: 'var(--x-bg-inputs, #0000000a)',
       bgTertiary: 'var(--x-bg-tertiary, #ebebeb)',
-      brandSubtle: 'var(--x-brand-subtle, #e8f5fe)',
       border: 'var(--x-fg-alpha-10, #0000001a)',
-      borderActive: 'var(--x-border-active, #0000004d)',
+      borderNormal: 'var(--x-border-normal, #00000026)',
       ghostHover: 'var(--x-btn-ghost-hover, #0000000a)',
       btnPrimary: 'var(--x-btn-primary, #000)',
       btnPrimaryHover: 'var(--x-btn-primary-hover, #000c)',
@@ -116,10 +167,6 @@ export default defineContentScript({
     // X's easing for small UI transitions (Tailwind's ease-out).
     const EASE_OUT = 'cubic-bezier(0, 0, .2, 1)';
 
-    const TAG_ICON =
-      '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13 13 20l-9-9V4h7l9 9Z"/><circle cx="8.5" cy="8.5" r="1.25" fill="currentColor" stroke="none"/></svg>';
-    const SPARK_ICON =
-      '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.4 4.6 2.4 7.2 7.5 8.2v2.6c-5.1 1-7.1 3.6-7.5 8.2h-.1c-.4-4.6-2.4-7.2-7.4-8.2v-2.6c5-1 7-3.6 7.4-8.2z"/></svg>';
 
     // Page-level styles for everything we inject next to X's own markup.
     // Hosts already carry X's type styles (15px/400 in post headers, 13px/700
@@ -139,33 +186,37 @@ export default defineContentScript({
           cursor: pointer;
         }
         /* Same separator as X's .x-middot-group: "·" padded 4px each side. */
+        /* inline-block keeps the hover underline off the dot. */
         .xray-followers::before {
           content: "·";
+          display: inline-block;
           padding-inline-end: 4px;
+          text-decoration: none;
         }
         .xray-followers:hover { text-decoration: underline; }
 
+        /* Copied from X's own "Follows you" tag: h-5 px-2 rounded-sm
+           text-subtext3 bg-fg-alpha-08 text-secondary font-normal. */
         .xray-pill {
           flex: none;
           align-self: center;
           display: inline-flex;
           align-items: center;
-          gap: 3px;
+          gap: 4px;
           height: 20px;
           margin-inline-start: 6px;
-          padding: 0 7px;
-          border-radius: 6px;
+          padding: 0 8px;
+          border-radius: 8px;
           font-family: ${T.font};
-          font-size: 12px;
-          font-weight: 500;
-          line-height: 16px;
-          letter-spacing: 0;
+          font-size: calc(11 / var(--x-root-font-size, 16) * 1rem * var(--x-font-scale, 1));
+          font-weight: 400;
+          line-height: calc(12 / var(--x-root-font-size, 16) * 1rem * var(--x-font-scale, 1));
+          letter-spacing: normal;
           white-space: nowrap;
           vertical-align: middle;
         }
-        .xray-pill svg { flex: none; }
-        .xray-pill-neutral { color: ${T.fgSecondary}; background: ${T.bgTertiary}; }
-        .xray-pill-brand { color: ${T.fgBrand}; background: ${T.brandSubtle}; }
+        .xray-pill svg { flex: none; width: 1em; height: 1em; }
+        .xray-pill-neutral { color: ${T.fgSecondary}; background: var(--x-fg-alpha-08, #00000014); }
         .xray-personal-context {
           max-width: 128px;
           cursor: pointer;
@@ -185,7 +236,7 @@ export default defineContentScript({
 
         /* X rounds with squircles where the browser supports it. */
         @supports (corner-shape: squircle) {
-          .xray-pill { corner-shape: squircle; border-radius: calc(6px * 1.8); }
+          .xray-pill { corner-shape: squircle; border-radius: calc(8px * 1.8); }
         }
       `;
       (document.head ?? document.documentElement).appendChild(style);
@@ -257,6 +308,7 @@ export default defineContentScript({
       handle: string,
       tags: string[],
       note: string,
+      avatar?: string,
     ) {
       const key = handle.toLowerCase();
       const cleanTags = normalizeTags(tags);
@@ -266,7 +318,13 @@ export default defineContentScript({
 
       if (cleanTags.length === 0 && cleanNote.length === 0) delete next[key];
       else {
+        // Keep any earlier snapshot, refresh it from what X sent, and fall
+        // back to the avatar found on the page if the API hasn't sent one.
         next[key] = {
+          ...next[key],
+          ...snapshotFor(key, handle),
+          ...(avatar && !users.get(key)?.avatar && { avatar }),
+          seenAt: Date.now(),
           tags: cleanTags,
           note: cleanNote,
           updatedAt: Date.now(),
@@ -332,65 +390,70 @@ export default defineContentScript({
       @media (prefers-reduced-motion: reduce) {
         .panel { animation: none; }
       }
-      @supports (corner-shape: squircle) {
-        .panel { corner-shape: squircle; border-radius: calc(16px * 1.8); }
-        .note { corner-shape: squircle; border-radius: calc(12px * 1.8); }
-      }
-
-      .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-      .title {
-        margin: 0;
-        overflow: hidden;
-        font-size: 17px;
-        font-weight: 700;
-        line-height: 20px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .subtitle { margin-top: 2px; color: ${T.fgSecondary}; font-size: 13px; line-height: 16px; }
 
       button { font: inherit; color: inherit; }
-      button:focus-visible, .tag-input:focus-visible { outline: none; }
-      button:focus-visible { box-shadow: ${T.shadowFocus}; }
+      button:focus-visible { outline: none; box-shadow: ${T.shadowFocus}; }
 
+      /* Header: avatar, handle, context line, close. */
+      .header { display: flex; align-items: center; gap: 12px; }
+      .avatar {
+        display: grid; place-items: center; flex: none;
+        width: 40px; height: 40px; border-radius: 9999px; overflow: hidden;
+        color: ${T.fgSecondary}; background: ${T.bgTertiary};
+        font-size: 17px; font-weight: 700; text-transform: uppercase;
+      }
+      .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .identity { flex: 1; min-width: 0; }
+      .title {
+        margin: 0; overflow: hidden;
+        font-size: 15px; font-weight: 700; line-height: 20px;
+        text-overflow: ellipsis; white-space: nowrap;
+      }
+      .subtitle { color: ${T.fgSecondary}; font-size: 13px; line-height: 16px; }
       .close {
         display: grid; place-items: center; flex: none;
-        width: 32px; height: 32px; margin: -6px -8px 0 0; padding: 0;
+        width: 32px; height: 32px; margin-right: -6px; padding: 0;
         border: 0; border-radius: 9999px; background: transparent; cursor: pointer;
-        transition: background-color 150ms ${EASE_OUT};
+        color: ${T.fgSecondary};
+        transition: background-color 150ms ${EASE_OUT}, color 150ms ${EASE_OUT};
       }
-      .close:hover { background: ${T.ghostHover}; }
+      .close:hover { color: ${T.fg}; background: ${T.ghostHover}; }
 
       .field { display: block; margin-top: 16px; }
-      .label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; line-height: 16px; }
+      .label {
+        display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+        margin-bottom: 6px; font-size: 13px; font-weight: 500; line-height: 16px;
+      }
+      .label small { color: ${T.fgSecondary}; font-size: 12px; font-weight: 400; }
 
       /* Inputs follow X's filled style: tinted, borderless until focused. */
       .chip-editor, .note {
         border: 1px solid transparent;
+        border-radius: 12px;
         background: ${T.bgInputs};
         transition: border-color 200ms ${EASE_OUT};
       }
-      .chip-editor:hover, .note:hover { border-color: ${T.border}; }
-      .chip-editor:focus-within, .note:focus { border-color: ${T.borderActive}; }
+      .chip-editor:focus-within, .note:focus { border-color: ${T.borderNormal}; }
 
       .chip-editor {
         display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-        min-height: 40px; padding: 6px 6px 6px 12px; border-radius: 20px; cursor: text;
+        min-height: 40px; padding: 6px 6px 6px 12px; cursor: text;
       }
       .chips { display: contents; }
       .chip {
         display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 26px;
-        padding: 0 3px 0 10px; border-radius: 9999px;
-        color: ${T.fgBrand}; background: ${T.brandSubtle};
+        padding: 0 3px 0 10px; border: 1px solid ${T.border}; border-radius: 9999px;
+        color: ${T.fg}; background: ${T.bgModal};
         font-size: 13px; font-weight: 500;
       }
       .chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .remove {
         display: grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0;
         border: 0; border-radius: 9999px; background: transparent; cursor: pointer;
-        transition: background-color 150ms ${EASE_OUT};
+        color: ${T.fgSecondary};
+        transition: background-color 150ms ${EASE_OUT}, color 150ms ${EASE_OUT};
       }
-      .remove:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+      .remove:hover { color: ${T.fg}; background: ${T.ghostHover}; }
       .tag-input {
         flex: 1 1 24px; min-width: 24px; height: 26px; padding: 0; border: 0;
         outline: 0; color: ${T.fg}; background: transparent;
@@ -398,23 +461,27 @@ export default defineContentScript({
       }
       .tag-input:disabled { display: none; }
       .tag-input::placeholder, .note::placeholder { color: ${T.fgSecondary}; opacity: 1; }
-      .help { display: block; margin-top: 6px; color: ${T.fgSecondary}; font-size: 13px; line-height: 16px; }
 
       .note {
-        display: block; width: 100%; min-height: 96px; resize: vertical;
-        padding: 10px 12px; border-radius: 12px; outline: 0;
+        display: block; width: 100%; min-height: 88px; resize: vertical;
+        padding: 10px 12px; outline: 0;
         color: ${T.fg}; font: inherit; font-size: 15px; line-height: 20px;
       }
 
+      @supports (corner-shape: squircle) {
+        .panel { corner-shape: squircle; border-radius: calc(16px * 1.8); }
+        .chip-editor, .note { corner-shape: squircle; border-radius: calc(12px * 1.8); }
+      }
+
       .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
-      .local { display: inline-flex; align-items: center; gap: 4px; color: ${T.fgSecondary}; font-size: 13px; line-height: 16px; }
+      .local { display: inline-flex; align-items: center; gap: 4px; color: ${T.fgSecondary}; font-size: 12px; line-height: 16px; }
       .local svg { flex: none; }
 
-      /* X's primary button: pill, 36px, medium weight, inverted colors. */
+      /* X's primary button, one size down: pill, inverted colors. */
       .save {
-        min-width: 72px; height: 36px; padding: 0 16px; border: 0; border-radius: 9999px;
+        min-width: 64px; height: 32px; padding: 0 14px; border: 0; border-radius: 9999px;
         color: ${T.fgInverted}; background: ${T.btnPrimary};
-        font-size: 15px; font-weight: 500; cursor: pointer;
+        font-size: 14px; font-weight: 600; cursor: pointer;
         transition: background-color 150ms ${EASE_OUT};
       }
       .save:hover { background: ${T.btnPrimaryHover}; }
@@ -422,6 +489,35 @@ export default defineContentScript({
       .save:disabled { opacity: .7; cursor: default; }
       .error { display: none; margin-top: 10px; color: ${T.fgDestructive}; font-size: 13px; line-height: 16px; }
     `;
+
+    // Prefer the avatar from X's API data; fall back to the avatar image X
+    // already rendered next to this handle (its alt text is "@handle").
+    function avatarUrl(handle: string, trigger: HTMLElement): string | undefined {
+      const fromApi = users.get(handle.toLowerCase())?.avatar;
+      if (fromApi) return fromApi;
+      const selector = `img[alt="@${handle}" i]`;
+      const scope = trigger.closest('article, [data-href]');
+      const img =
+        scope?.querySelector<HTMLImageElement>(selector) ??
+        document.querySelector<HTMLImageElement>(selector);
+      return img?.currentSrc || img?.src || undefined;
+    }
+
+    function renderAvatar(el: HTMLElement, handle: string, trigger: HTMLElement) {
+      const initial = () => {
+        el.replaceChildren();
+        el.textContent = handle.charAt(0);
+      };
+      const url = avatarUrl(handle, trigger);
+      if (!url) return initial();
+      const img = document.createElement('img');
+      img.alt = '';
+      img.decoding = 'async';
+      // Profile images come as *_normal (48px); ask for the 96px variant.
+      img.src = url.replace(/_normal(\.[a-z]+)(\?.*)?$/i, '_x96$1$2');
+      img.addEventListener('error', initial, { once: true });
+      el.replaceChildren(img);
+    }
 
     function openPersonalEditor(handle: string, trigger: HTMLElement) {
       closePersonalEditor();
@@ -434,7 +530,7 @@ export default defineContentScript({
       host.style.cssText = [
         'position:fixed',
         'z-index:2147483647',
-        'width:min(328px,calc(100vw - 24px))',
+        'width:min(320px,calc(100vw - 24px))',
         'left:12px',
         'top:12px',
       ].join(';');
@@ -444,7 +540,8 @@ export default defineContentScript({
         <style>${EDITOR_CSS}</style>
         <form class="panel" role="dialog" aria-label="Personal tags and note">
           <div class="header">
-            <div style="min-width:0">
+            <span class="avatar" aria-hidden="true"></span>
+            <div class="identity">
               <h2 class="title"></h2>
               <div class="subtitle">Private tags and note</div>
             </div>
@@ -453,12 +550,11 @@ export default defineContentScript({
             </button>
           </div>
           <label class="field">
-            <span class="label">Tags</span>
+            <span class="label">Tags <small>Enter or comma to add · max ${MAX_TAGS}</small></span>
             <span class="chip-editor">
               <span class="chips"></span>
               <input class="tag-input" maxlength="${MAX_TAG_LENGTH}" placeholder="Add a tag" autocomplete="off" />
             </span>
-            <span class="help">Press Enter or comma · up to ${MAX_TAGS} tags</span>
           </label>
           <label class="field">
             <span class="label">Note</span>
@@ -484,6 +580,7 @@ export default defineContentScript({
       const error = shadow.querySelector<HTMLElement>('.error')!;
       title.textContent = `@${handle}`;
       noteInput.value = profile?.note ?? '';
+      renderAvatar(shadow.querySelector<HTMLElement>('.avatar')!, handle, trigger);
 
       function renderDraftTags() {
         chips.replaceChildren();
@@ -544,7 +641,12 @@ export default defineContentScript({
         saveButton.disabled = true;
         saveButton.textContent = 'Saving…';
         error.style.display = 'none';
-        void savePersonalProfile(handle, draftTags, noteInput.value)
+        void savePersonalProfile(
+          handle,
+          draftTags,
+          noteInput.value,
+          avatarUrl(handle, trigger),
+        )
           .then(closePersonalEditor)
           .catch(() => {
             saveButton.disabled = false;
@@ -584,7 +686,6 @@ export default defineContentScript({
       if (!badge) {
         badge = document.createElement('span');
         badge.className = 'xray-pill xray-pill-neutral xray-personal-context';
-        badge.innerHTML = TAG_ICON;
         badge.appendChild(document.createElement('span'));
         insertBadge(host, badge);
       }
@@ -760,8 +861,7 @@ export default defineContentScript({
       if (isNew) {
         if (!newBadge) {
           newBadge = document.createElement('span');
-          newBadge.className = 'xray-pill xray-pill-brand xray-newacct';
-          newBadge.innerHTML = SPARK_ICON;
+          newBadge.className = 'xray-pill xray-pill-neutral xray-newacct';
           newBadge.appendChild(document.createElement('span'));
           insertBadge(host, newBadge);
         }

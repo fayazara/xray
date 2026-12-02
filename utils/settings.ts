@@ -42,6 +42,16 @@ export interface PersonalProfile {
   tags: string[];
   note: string;
   updatedAt: number;
+  /** Handle as X displays it (the storage key is lowercased). */
+  handle?: string;
+  /** Profile image URL, kept fresh while browsing X. */
+  avatar?: string;
+  /** Display name, kept fresh while browsing X. */
+  name?: string;
+  /** Follower count, kept fresh while browsing X. */
+  followers?: number;
+  /** When the snapshot above was last refreshed (ms epoch). */
+  seenAt?: number;
 }
 
 export type PersonalProfiles = Record<string, PersonalProfile>;

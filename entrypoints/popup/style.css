@@ -12,7 +12,8 @@
   --thumb: #fff; /* --x-segmented-control-thumb */
   --shadow-sm: 0 1px 2px #0000000d, 0 0 0 1px #0000000a; /* --x-shadow-sm */
   --track: #0003; /* --x-fg-alpha-20 */
-  --brand: #1d9bf0; /* --x-fg-brand */
+  --pill: #00000014; /* --x-fg-alpha-08 */
+  --tertiary: #ebebeb; /* --x-bg-tertiary */
   --focus: 0 0 0 2px #000000bf; /* --x-shadow-focus */
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
 
@@ -40,6 +41,8 @@
     --thumb: #ffffff26;
     --shadow-sm: 0 1px 2px #0000001a;
     --track: #fff3;
+    --pill: #ffffff14;
+    --tertiary: #262626;
     --focus: 0 0 0 2px #ffffffbf;
   }
 }

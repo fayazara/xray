@@ -12,6 +12,8 @@ export default defineContentScript({
       followers?: number;
       createdAt?: number;
       followsYou?: boolean;
+      avatar?: string;
+      name?: string;
     }) {
       window.postMessage(
         { __xrayFollowers: true, ...payload },
@@ -49,6 +51,11 @@ export default defineContentScript({
           node?.relationship_perspectives?.followed_by ??
           node?.legacy?.followed_by;
 
+        const avatar =
+          node?.avatar?.image_url ?? node?.legacy?.profile_image_url_https;
+
+        const name = node?.core?.name ?? node?.legacy?.name ?? node?.name;
+
         // Only emit if we actually learned something useful.
         if (
           typeof followers === 'number' ||
@@ -64,6 +71,8 @@ export default defineContentScript({
                 : undefined,
             followsYou:
               typeof followsYou === 'boolean' ? followsYou : undefined,
+            avatar: typeof avatar === 'string' ? avatar : undefined,
+            name: typeof name === 'string' ? name : undefined,
           });
         }
       }

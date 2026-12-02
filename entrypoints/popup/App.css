@@ -1,94 +1,225 @@
+/* Chrome caps extension popups at 800×600; 400 gives rows room to breathe. */
 #root {
-  width: 320px;
+  width: 400px;
 }
 
 .xray-popup {
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px;
 }
 
-/* Header */
-.header {
+.muted {
+  color: var(--fg-secondary);
+}
+
+button:focus-visible,
+select:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* ---------- brand (footer) ---------- */
+.brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .logo {
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   color: var(--bg);
   background: var(--fg);
 }
 
-.xray-popup h1 {
-  margin: 0;
-  font-size: 17px; /* text-headline2 */
-  font-weight: 700;
-  line-height: 20px;
+.logo svg {
+  width: 17px;
+  height: 17px;
 }
 
-.subtitle {
-  margin: 2px 0 0;
-  font-size: 13px; /* text-subtext2 */
-  line-height: 16px;
-  color: var(--fg-secondary);
-}
-
-hr.divider {
-  border: 0;
-  border-top: 1px solid var(--divider);
-  margin: 16px -16px;
-}
-
-.field-label {
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 20px;
-}
-
-.hint {
+.brand-text {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 13px;
   line-height: 16px;
+}
+
+.brand-text b {
+  font-weight: 700;
+}
+
+/* ---------- preview ---------- */
+.preview {
+  display: flex;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--divider);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.preview-avatar,
+.person-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 9999px;
+  color: var(--fg-secondary);
+  background: var(--tertiary);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.preview-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+  text-decoration: none;
+  transition: filter 200ms var(--ease-out);
+}
+
+.preview-avatar:hover {
+  filter: brightness(0.9);
+}
+
+.preview-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.preview-name {
+  color: var(--fg);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.preview-name:hover {
+  text-decoration: underline;
+}
+
+.preview-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  row-gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.preview-head .count {
   color: var(--fg-secondary);
 }
 
-button:focus-visible,
-select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus);
+.preview-head .count::before {
+  content: '·';
+  padding-inline-end: 4px;
 }
 
-/* Display style block */
-.field {
+.preview-head .pill {
+  margin-inline-start: 2px;
+}
+
+.preview-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.preview-text .line {
+  display: block;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--bg-inputs);
+}
+
+/* X's own tag: h-5 px-2 rounded-sm text-subtext3 bg-fg-alpha-08. */
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--fg-secondary);
+  background: var(--pill);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- sections ---------- */
+.section {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.field + .field,
-.row + .field {
-  margin-top: 16px;
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 4px;
 }
 
-.field.indented {
-  margin-top: 12px;
+.section-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
 }
 
-/* Setting rows */
-.row {
+.section-head .muted {
+  font-size: 13px;
+  line-height: 16px;
+}
+
+/* Grouped list: one rounded surface, rows split by hairlines. */
+.group {
+  border-radius: 16px;
+  background: var(--bg-secondary);
+}
+
+.group-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px;
 }
 
-.row + .row,
-.field + .row {
-  margin-top: 16px;
+.group-row + .group-row {
+  border-top: 1px solid var(--divider);
+}
+
+.group-row.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
 }
 
 .row-text {
@@ -98,23 +229,23 @@ select:focus-visible {
   min-width: 0;
 }
 
-.personal-notes-tip {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-top: 16px;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--bg-secondary);
+.row-label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
 }
 
-.personal-notes-tip > svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--brand);
+.row-hint {
+  color: var(--fg-secondary);
+  font-size: 12px;
+  line-height: 16px;
 }
 
-/* Segmented control: tinted track, raised thumb (X's segmented control). */
+.row-hint .select-wrap {
+  margin-inline-start: 6px;
+}
+
+/* ---------- segmented control ---------- */
 .segmented {
   display: flex;
   gap: 2px;
@@ -125,14 +256,14 @@ select:focus-visible {
 
 .segmented button {
   flex: 1;
-  height: 32px;
+  height: 30px;
   padding: 0 12px;
   border: 0;
   border-radius: 9999px;
   background: transparent;
   color: var(--fg-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -151,7 +282,7 @@ select:focus-visible {
   box-shadow: var(--shadow-sm);
 }
 
-/* Toggle switch: brand track when on, like X's checked controls. */
+/* ---------- toggle ---------- */
 .toggle {
   flex: none;
   position: relative;
@@ -166,7 +297,7 @@ select:focus-visible {
 }
 
 .toggle.on {
-  background: var(--brand);
+  background: var(--fg);
 }
 
 .toggle .knob {
@@ -178,82 +309,283 @@ select:focus-visible {
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 2px #00000033;
-  transition: transform 200ms var(--ease-out);
+  transition:
+    transform 200ms var(--ease-out),
+    background-color 200ms var(--ease-out);
 }
 
 .toggle.on .knob {
+  background: var(--bg);
   transform: translateX(16px);
 }
 
-/* Select: X's filled input style. */
+/* ---------- compact select ---------- */
 .select-wrap {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-secondary);
+}
+
+.row-hint {
+  display: flex;
+  align-items: center;
 }
 
 .select {
   appearance: none;
-  width: 100%;
-  height: 40px;
-  padding: 0 40px 0 16px;
-  border: 1px solid transparent;
+  height: 24px;
+  margin: -4px 0;
+  padding: 0 24px 0 9px;
+  border: 0;
   border-radius: 9999px;
   background: var(--bg-inputs);
   color: var(--fg);
   font: inherit;
-  font-size: 15px;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
-  transition: border-color 200ms var(--ease-out);
+  transition: background-color 150ms var(--ease-out);
 }
 
 .select:hover {
-  border-color: var(--border);
+  background: var(--pill);
 }
 
-.select-chevron {
+.select-wrap svg {
   position: absolute;
-  top: 50%;
-  right: 14px;
-  transform: translateY(-50%);
-  color: var(--fg-secondary);
+  right: 7px;
   pointer-events: none;
 }
 
-@supports (corner-shape: squircle) {
-  .logo {
-    corner-shape: squircle;
-    border-radius: 18px;
-  }
-  .personal-notes-tip {
-    corner-shape: squircle;
-    border-radius: 28.8px;
-  }
+/* ---------- people ---------- */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  color: var(--fg-secondary);
+  background: var(--bg-inputs);
+  transition: border-color 200ms var(--ease-out);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .segmented button,
-  .toggle,
-  .toggle .knob,
-  .select {
-    transition: none;
-  }
+.search:focus-within {
+  border-color: var(--border);
 }
 
-/* Footer */
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--fg);
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+}
+
+.search input:focus-visible {
+  box-shadow: none;
+}
+
+.search input::placeholder {
+  color: var(--fg-secondary);
+}
+
+.people {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--bg-secondary);
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.person {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  border-radius: 12px;
+  transition: background-color 150ms var(--ease-out);
+}
+
+.person:hover {
+  background: var(--hover);
+}
+
+.person-link {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 40px 10px 10px;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.person-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+
+.person-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.person-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Name on top, "@handle · 12K followers" muted below, like an X user cell. */
+.person-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.person-name,
+.person-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.person-meta {
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.person-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.person-note {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 17px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Delete appears on hover/focus so the list stays calm. */
+.icon-btn {
+  position: absolute;
+  top: 8px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  color: var(--fg-secondary);
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 150ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+
+.person:hover .icon-btn,
+.icon-btn:focus-visible {
+  opacity: 1;
+}
+
+.icon-btn:hover {
+  color: #f4212e; /* --x-fg-destructive */
+  background: #f4212e1a;
+}
+
+.no-match {
+  padding: 14px 10px;
+  color: var(--fg-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--bg-secondary);
+}
+
+.empty-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  color: var(--fg-secondary);
+  background: var(--pill);
+  font-size: 17px;
+}
+
+.empty p {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.empty b {
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+/* ---------- footer ---------- */
 .footer {
   display: flex;
-  justify-content: center;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 0;
 }
 
 .footer a {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: -6px;
   border-radius: 9999px;
-  font-size: 13px;
-  font-weight: 500;
   color: var(--fg-secondary);
-  text-decoration: none;
   transition:
     color 150ms var(--ease-out),
     background-color 150ms var(--ease-out);
@@ -262,4 +594,18 @@ select:focus-visible {
 .footer a:hover {
   color: var(--fg);
   background: var(--hover);
+}
+
+/* ---------- squircles & motion ---------- */
+@supports (corner-shape: squircle) {
+  .logo { corner-shape: squircle; border-radius: 14.4px; }
+  .preview, .group, .people, .empty { corner-shape: squircle; border-radius: 28.8px; }
+  .person, .person-link { corner-shape: squircle; border-radius: 21.6px; }
+  .pill { corner-shape: squircle; border-radius: 14.4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }
