@@ -1,17 +1,25 @@
+/* Mirrors X's redesign tokens (--x-* on x.com) so the popup matches the
+   site. The popup can't read x.com's variables, so the values live here. */
 :root {
-  --bg: #ffffff;
-  --fg: #0f1419;
-  --muted: #536471;
-  --border: rgba(0, 0, 0, 0.1);
-  --surface: rgba(0, 0, 0, 0.05);
-  --surface-hover: rgba(0, 0, 0, 0.08);
-  --track: rgba(0, 0, 0, 0.25);
-  --accent: #0f1419;
-  --accent-fg: #ffffff;
+  --bg: #fff; /* --x-bg-primary */
+  --fg: #000; /* --x-fg-primary */
+  --fg-secondary: #666; /* --x-fg-secondary */
+  --bg-inputs: #0000000a; /* --x-bg-inputs */
+  --bg-secondary: #f2f2f2; /* --x-bg-secondary */
+  --border: #0000001a; /* --x-fg-alpha-10 */
+  --divider: #0000000f; /* --x-border-divider */
+  --hover: #0000000a; /* --x-hover-subtle */
+  --thumb: #fff; /* --x-segmented-control-thumb */
+  --shadow-sm: 0 1px 2px #0000000d, 0 0 0 1px #0000000a; /* --x-shadow-sm */
+  --track: #0003; /* --x-fg-alpha-20 */
+  --brand: #1d9bf0; /* --x-fg-brand */
+  --focus: 0 0 0 2px #000000bf; /* --x-shadow-focus */
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
 
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
-    Arial, sans-serif;
-  line-height: 1.4;
+  font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 20px;
   color-scheme: light dark;
 
   -webkit-font-smoothing: antialiased;
@@ -21,15 +29,18 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #16181c;
-    --fg: #e7e9ea;
-    --muted: #71767b;
-    --border: rgba(255, 255, 255, 0.15);
-    --surface: rgba(255, 255, 255, 0.08);
-    --surface-hover: rgba(255, 255, 255, 0.12);
-    --track: rgba(255, 255, 255, 0.3);
-    --accent: #e7e9ea;
-    --accent-fg: #16181c;
+    --bg: #000;
+    --fg: #fff;
+    --fg-secondary: #999;
+    --bg-inputs: #ffffff14;
+    --bg-secondary: #141414;
+    --border: #ffffff1a;
+    --divider: #ffffff1a;
+    --hover: #ffffff14;
+    --thumb: #ffffff26;
+    --shadow-sm: 0 1px 2px #0000001a;
+    --track: #fff3;
+    --focus: 0 0 0 2px #ffffffbf;
   }
 }
 

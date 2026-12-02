@@ -85,14 +85,115 @@ export default defineContentScript({
     });
 
     // ---------------------------------------------------------------------
+    // Design tokens
+    // ---------------------------------------------------------------------
+    // X's redesign exposes its design system as `--x-*` custom properties
+    // that switch with <html data-theme="light|dark">. Everything we render
+    // lives under <body>, and custom properties inherit into shadow roots, so
+    // referencing them keeps us in lockstep with X's theme. The fallbacks are
+    // X's light-theme values, used only if a token ever disappears.
+    const T = {
+      font: 'var(--x-font-sans, TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif)',
+      fg: 'var(--x-fg-primary, #000)',
+      fgSecondary: 'var(--x-fg-secondary, #666)',
+      fgBrand: 'var(--x-fg-brand, #1d9bf0)',
+      fgInverted: 'var(--x-fg-inverted, #fff)',
+      fgDestructive: 'var(--x-fg-destructive, #f4212e)',
+      bgModal: 'var(--x-bg-modal, #fff)',
+      bgInputs: 'var(--x-bg-inputs, #0000000a)',
+      bgTertiary: 'var(--x-bg-tertiary, #ebebeb)',
+      brandSubtle: 'var(--x-brand-subtle, #e8f5fe)',
+      border: 'var(--x-fg-alpha-10, #0000001a)',
+      borderActive: 'var(--x-border-active, #0000004d)',
+      ghostHover: 'var(--x-btn-ghost-hover, #0000000a)',
+      btnPrimary: 'var(--x-btn-primary, #000)',
+      btnPrimaryHover: 'var(--x-btn-primary-hover, #000c)',
+      btnPrimaryPressed: 'var(--x-btn-primary-pressed, #000000b3)',
+      shadowPopup: 'var(--x-shadow-popup, 0 4px 20px #00000014)',
+      shadowFocus: 'var(--x-shadow-focus, 0 0 0 2px #000000bf)',
+    };
+
+    // X's easing for small UI transitions (Tailwind's ease-out).
+    const EASE_OUT = 'cubic-bezier(0, 0, .2, 1)';
+
+    const TAG_ICON =
+      '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13 13 20l-9-9V4h7l9 9Z"/><circle cx="8.5" cy="8.5" r="1.25" fill="currentColor" stroke="none"/></svg>';
+    const SPARK_ICON =
+      '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.4 4.6 2.4 7.2 7.5 8.2v2.6c-5.1 1-7.1 3.6-7.5 8.2h-.1c-.4-4.6-2.4-7.2-7.4-8.2v-2.6c5-1 7-3.6 7.4-8.2z"/></svg>';
+
+    // Page-level styles for everything we inject next to X's own markup.
+    // Hosts already carry X's type styles (15px/400 in post headers, 13px/700
+    // in "reposted" rows), so badges inherit font size and weight rather
+    // than hard-coding them.
+    function ensureStyles() {
+      if (document.getElementById('xray-styles')) return;
+      const style = document.createElement('style');
+      style.id = 'xray-styles';
+      style.textContent = `
+        .xray-followers {
+          flex: none;
+          margin-inline-start: 4px;
+          font: inherit;
+          color: ${T.fgSecondary};
+          white-space: nowrap;
+          cursor: pointer;
+        }
+        /* Same separator as X's .x-middot-group: "·" padded 4px each side. */
+        .xray-followers::before {
+          content: "·";
+          padding-inline-end: 4px;
+        }
+        .xray-followers:hover { text-decoration: underline; }
+
+        .xray-pill {
+          flex: none;
+          align-self: center;
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          height: 20px;
+          margin-inline-start: 6px;
+          padding: 0 7px;
+          border-radius: 6px;
+          font-family: ${T.font};
+          font-size: 12px;
+          font-weight: 500;
+          line-height: 16px;
+          letter-spacing: 0;
+          white-space: nowrap;
+          vertical-align: middle;
+        }
+        .xray-pill svg { flex: none; }
+        .xray-pill-neutral { color: ${T.fgSecondary}; background: ${T.bgTertiary}; }
+        .xray-pill-brand { color: ${T.fgBrand}; background: ${T.brandSubtle}; }
+        .xray-personal-context {
+          max-width: 128px;
+          cursor: pointer;
+          transition: color 150ms ${EASE_OUT};
+        }
+        .xray-personal-context:hover { color: ${T.fg}; }
+        .xray-personal-context > span {
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        /* Post headers and user cells are flex rows with an 8px gap (gap-2).
+           Let the gap do the spacing, and pull the follower count in so the
+           middot sits 4px from the handle, like X's own "· 6m". */
+        :is([class~="flex"], [class~="inline-flex"]) > .xray-followers { margin-inline-start: -4px; }
+        :is([class~="flex"], [class~="inline-flex"]) > .xray-pill { margin-inline-start: 0; }
+
+        /* X rounds with squircles where the browser supports it. */
+        @supports (corner-shape: squircle) {
+          .xray-pill { corner-shape: squircle; border-radius: calc(6px * 1.8); }
+        }
+      `;
+      (document.head ?? document.documentElement).appendChild(style);
+    }
+
+    // ---------------------------------------------------------------------
     // Formatting helpers
     // ---------------------------------------------------------------------
-    const FONT_FAMILY =
-      'TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
-
-    const INFO_ICON =
-      '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>';
-
     function formatCount(n: number): string {
       if (n >= 1_000_000)
         return (
@@ -106,9 +207,10 @@ export default defineContentScript({
       return String(n);
     }
 
+    // The leading "·" is drawn by CSS so it matches X's separators.
     function followersLabel(count: number): string {
       const num = formatCount(count);
-      return displayMode === 'compact' ? `· ${num}` : `· ${num} followers`;
+      return displayMode === 'compact' ? num : `${num} followers`;
     }
 
     function ageLabel(createdAt: number): string {
@@ -187,33 +289,6 @@ export default defineContentScript({
       activeEditor = undefined;
     }
 
-    function themeTokens() {
-      const background = getComputedStyle(document.body).backgroundColor;
-      const values = background.match(/[\d.]+/g)?.map(Number) ?? [255, 255, 255];
-      const luminance =
-        values[0] * 0.299 + values[1] * 0.587 + values[2] * 0.114;
-      const dark = luminance < 150;
-      return dark
-        ? {
-            background,
-            foreground: 'rgb(231, 233, 234)',
-            muted: 'rgb(113, 118, 123)',
-            border: 'rgb(47, 51, 54)',
-            surface: 'rgb(22, 24, 28)',
-            button: 'rgb(239, 243, 244)',
-            buttonText: 'rgb(15, 20, 25)',
-          }
-        : {
-            background,
-            foreground: 'rgb(15, 20, 25)',
-            muted: 'rgb(83, 100, 113)',
-            border: 'rgb(207, 217, 222)',
-            surface: 'rgb(247, 249, 249)',
-            button: 'rgb(15, 20, 25)',
-            buttonText: 'rgb(255, 255, 255)',
-          };
-    }
-
     function positionEditor(host: HTMLElement, trigger: HTMLElement) {
       const triggerRect = trigger.getBoundingClientRect();
       const editorRect = host.getBoundingClientRect();
@@ -223,13 +298,130 @@ export default defineContentScript({
         window.innerWidth - editorRect.width - edge,
       );
       const below = triggerRect.bottom + 8;
-      const top =
-        below + editorRect.height <= window.innerHeight - edge
-          ? below
-          : Math.max(edge, triggerRect.top - editorRect.height - 8);
+      const opensBelow = below + editorRect.height <= window.innerHeight - edge;
+      const top = opensBelow
+        ? below
+        : Math.max(edge, triggerRect.top - editorRect.height - 8);
       host.style.left = `${left}px`;
       host.style.top = `${top}px`;
+      // Grow out of the trigger, whichever side the panel lands on.
+      host.dataset.side = opensBelow ? 'below' : 'above';
     }
+
+    const EDITOR_CSS = `
+      :host { all: initial; }
+      * { box-sizing: border-box; }
+      .panel {
+        padding: 16px;
+        border: 1px solid ${T.border};
+        border-radius: 16px;
+        background: ${T.bgModal};
+        color: ${T.fg};
+        box-shadow: ${T.shadowPopup};
+        font-family: ${T.font};
+        font-size: 15px;
+        line-height: 20px;
+        -webkit-font-smoothing: antialiased;
+        transform-origin: top left;
+        animation: xray-in 160ms ${EASE_OUT};
+      }
+      :host([data-side="above"]) .panel { transform-origin: bottom left; }
+      @keyframes xray-in {
+        from { opacity: 0; transform: scale(.97); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .panel { animation: none; }
+      }
+      @supports (corner-shape: squircle) {
+        .panel { corner-shape: squircle; border-radius: calc(16px * 1.8); }
+        .note { corner-shape: squircle; border-radius: calc(12px * 1.8); }
+      }
+
+      .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+      .title {
+        margin: 0;
+        overflow: hidden;
+        font-size: 17px;
+        font-weight: 700;
+        line-height: 20px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .subtitle { margin-top: 2px; color: ${T.fgSecondary}; font-size: 13px; line-height: 16px; }
+
+      button { font: inherit; color: inherit; }
+      button:focus-visible, .tag-input:focus-visible { outline: none; }
+      button:focus-visible { box-shadow: ${T.shadowFocus}; }
+
+      .close {
+        display: grid; place-items: center; flex: none;
+        width: 32px; height: 32px; margin: -6px -8px 0 0; padding: 0;
+        border: 0; border-radius: 9999px; background: transparent; cursor: pointer;
+        transition: background-color 150ms ${EASE_OUT};
+      }
+      .close:hover { background: ${T.ghostHover}; }
+
+      .field { display: block; margin-top: 16px; }
+      .label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; line-height: 16px; }
+
+      /* Inputs follow X's filled style: tinted, borderless until focused. */
+      .chip-editor, .note {
+        border: 1px solid transparent;
+        background: ${T.bgInputs};
+        transition: border-color 200ms ${EASE_OUT};
+      }
+      .chip-editor:hover, .note:hover { border-color: ${T.border}; }
+      .chip-editor:focus-within, .note:focus { border-color: ${T.borderActive}; }
+
+      .chip-editor {
+        display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+        min-height: 40px; padding: 6px 6px 6px 12px; border-radius: 20px; cursor: text;
+      }
+      .chips { display: contents; }
+      .chip {
+        display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 26px;
+        padding: 0 3px 0 10px; border-radius: 9999px;
+        color: ${T.fgBrand}; background: ${T.brandSubtle};
+        font-size: 13px; font-weight: 500;
+      }
+      .chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .remove {
+        display: grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0;
+        border: 0; border-radius: 9999px; background: transparent; cursor: pointer;
+        transition: background-color 150ms ${EASE_OUT};
+      }
+      .remove:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+      .tag-input {
+        flex: 1 1 24px; min-width: 24px; height: 26px; padding: 0; border: 0;
+        outline: 0; color: ${T.fg}; background: transparent;
+        font: inherit; font-size: 15px;
+      }
+      .tag-input:disabled { display: none; }
+      .tag-input::placeholder, .note::placeholder { color: ${T.fgSecondary}; opacity: 1; }
+      .help { display: block; margin-top: 6px; color: ${T.fgSecondary}; font-size: 13px; line-height: 16px; }
+
+      .note {
+        display: block; width: 100%; min-height: 96px; resize: vertical;
+        padding: 10px 12px; border-radius: 12px; outline: 0;
+        color: ${T.fg}; font: inherit; font-size: 15px; line-height: 20px;
+      }
+
+      .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+      .local { display: inline-flex; align-items: center; gap: 4px; color: ${T.fgSecondary}; font-size: 13px; line-height: 16px; }
+      .local svg { flex: none; }
+
+      /* X's primary button: pill, 36px, medium weight, inverted colors. */
+      .save {
+        min-width: 72px; height: 36px; padding: 0 16px; border: 0; border-radius: 9999px;
+        color: ${T.fgInverted}; background: ${T.btnPrimary};
+        font-size: 15px; font-weight: 500; cursor: pointer;
+        transition: background-color 150ms ${EASE_OUT};
+      }
+      .save:hover { background: ${T.btnPrimaryHover}; }
+      .save:active { background: ${T.btnPrimaryPressed}; }
+      .save:disabled { opacity: .7; cursor: default; }
+      .error { display: none; margin-top: 10px; color: ${T.fgDestructive}; font-size: 13px; line-height: 16px; }
+    `;
 
     function openPersonalEditor(handle: string, trigger: HTMLElement) {
       closePersonalEditor();
@@ -237,101 +429,27 @@ export default defineContentScript({
       const key = handle.toLowerCase();
       const profile = personalProfiles[key];
       let draftTags = [...(profile?.tags ?? [])];
-      const tokens = themeTokens();
       const host = document.createElement('div');
       host.className = 'xray-personal-editor-root';
       host.style.cssText = [
         'position:fixed',
         'z-index:2147483647',
-        'width:min(320px,calc(100vw - 24px))',
+        'width:min(328px,calc(100vw - 24px))',
         'left:12px',
         'top:12px',
       ].join(';');
-      host.style.setProperty('--xray-editor-bg', tokens.background);
-      host.style.setProperty('--xray-editor-fg', tokens.foreground);
-      host.style.setProperty('--xray-editor-muted', tokens.muted);
-      host.style.setProperty('--xray-editor-border', tokens.border);
-      host.style.setProperty('--xray-editor-surface', tokens.surface);
-      host.style.setProperty('--xray-editor-button', tokens.button);
-      host.style.setProperty('--xray-editor-button-text', tokens.buttonText);
 
       const shadow = host.attachShadow({ mode: 'open' });
       shadow.innerHTML = `
-        <style>
-          * { box-sizing: border-box; }
-          .panel {
-            padding: 16px;
-            border: 1px solid var(--xray-editor-border);
-            border-radius: 16px;
-            background: var(--xray-editor-bg);
-            color: var(--xray-editor-fg);
-            box-shadow: 0 8px 28px rgba(0, 0, 0, .22);
-            font-family: ${FONT_FAMILY};
-            font-size: 15px;
-            line-height: 20px;
-          }
-          .header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-          .title { margin:0; font-size:17px; font-weight:700; line-height:22px; }
-          .privacy { margin-top:1px; color:var(--xray-editor-muted); font-size:12px; line-height:16px; }
-          .close {
-            display:grid; place-items:center; flex:none; width:32px; height:32px;
-            margin:-6px -6px 0 0; padding:0; border:0; border-radius:999px;
-            color:var(--xray-editor-fg); background:transparent; cursor:pointer;
-          }
-          .close:hover { background:var(--xray-editor-surface); }
-          .field { display:block; margin-top:16px; }
-          .label { display:block; margin-bottom:6px; font-size:13px; font-weight:700; }
-          .chip-editor {
-            display:flex; align-items:center; flex-wrap:wrap; gap:5px; min-height:42px;
-            padding:6px 9px; border:1px solid var(--xray-editor-border);
-            border-radius:10px; background:transparent;
-          }
-          .chip-editor:focus-within { border-color:rgb(29,155,240); box-shadow:0 0 0 1px rgb(29,155,240); }
-          .chips { display:contents; }
-          .chip {
-            display:inline-flex; align-items:center; gap:3px; max-width:100%; height:25px;
-            padding:0 4px 0 8px; border-radius:999px; color:rgb(29,155,240);
-            background:rgba(29,155,240,.1); font-size:12px; font-weight:600;
-          }
-          .chip-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-          .remove {
-            display:grid; place-items:center; width:18px; height:18px; padding:0;
-            border:0; border-radius:999px; color:inherit; background:transparent;
-            font:inherit; line-height:1; cursor:pointer;
-          }
-          .remove:hover { background:rgba(29,155,240,.14); }
-          .tag-input {
-            flex:1 1 92px; min-width:80px; height:27px; padding:0; border:0;
-            outline:0; color:var(--xray-editor-fg); background:transparent;
-            font:inherit; font-size:14px;
-          }
-          .tag-input::placeholder, .note::placeholder { color:var(--xray-editor-muted); opacity:1; }
-          .help { margin-top:5px; color:var(--xray-editor-muted); font-size:11px; line-height:15px; }
-          .note {
-            display:block; width:100%; min-height:88px; resize:vertical; padding:10px 11px;
-            border:1px solid var(--xray-editor-border); border-radius:10px; outline:0;
-            color:var(--xray-editor-fg); background:transparent; font-family:inherit;
-            font-size:14px; line-height:19px;
-          }
-          .note:focus { border-color:rgb(29,155,240); box-shadow:0 0 0 1px rgb(29,155,240); }
-          .footer { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; }
-          .local { color:var(--xray-editor-muted); font-size:11px; line-height:14px; }
-          .save {
-            min-width:72px; height:36px; padding:0 16px; border:0; border-radius:999px;
-            color:var(--xray-editor-button-text); background:var(--xray-editor-button);
-            font:inherit; font-size:14px; font-weight:700; cursor:pointer;
-          }
-          .save:disabled { opacity:.55; cursor:default; }
-          .error { display:none; margin-top:8px; color:rgb(244,33,46); font-size:12px; }
-        </style>
+        <style>${EDITOR_CSS}</style>
         <form class="panel" role="dialog" aria-label="Personal tags and note">
           <div class="header">
-            <div>
+            <div style="min-width:0">
               <h2 class="title"></h2>
-              <div class="privacy">Personal context</div>
+              <div class="subtitle">Private tags and note</div>
             </div>
             <button class="close" type="button" aria-label="Close">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
             </button>
           </div>
           <label class="field">
@@ -343,12 +461,15 @@ export default defineContentScript({
             <span class="help">Press Enter or comma · up to ${MAX_TAGS} tags</span>
           </label>
           <label class="field">
-            <span class="label">Private note</span>
+            <span class="label">Note</span>
             <textarea class="note" maxlength="${MAX_NOTE_LENGTH}" placeholder="What should you remember?"></textarea>
           </label>
-          <div class="error">Couldn’t save. Try again.</div>
+          <div class="error" role="alert">Couldn’t save. Try again.</div>
           <div class="footer">
-            <span class="local">Stored only in this browser</span>
+            <span class="local">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+              Only stored in this browser
+            </span>
             <button class="save" type="submit">Save</button>
           </div>
         </form>
@@ -376,7 +497,8 @@ export default defineContentScript({
           remove.className = 'remove';
           remove.type = 'button';
           remove.ariaLabel = `Remove ${tag}`;
-          remove.textContent = '×';
+          remove.innerHTML =
+            '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';
           remove.addEventListener('click', () => {
             draftTags = draftTags.filter((item) => item !== tag);
             renderDraftTags();
@@ -435,7 +557,8 @@ export default defineContentScript({
       document.body.appendChild(host);
       activeEditor = { host };
       positionEditor(host, trigger);
-      tagInput.focus();
+      if (tagInput.disabled) noteInput.focus();
+      else tagInput.focus();
     }
 
     function configurePersonalTrigger(
@@ -444,19 +567,15 @@ export default defineContentScript({
       description: string,
     ) {
       const hasContext = personalProfiles[handle.toLowerCase()] !== undefined;
+      const title = `${description} · Click to ${hasContext ? 'edit' : 'add'} private tags and note`;
       trigger.classList.add('xray-personal-trigger');
-      trigger.dataset.xrayHandle = handle;
-      trigger.style.cursor = 'pointer';
-      trigger.title = `${description} · Click to ${hasContext ? 'edit' : 'add'} private tags and note`;
+      if (trigger.dataset.xrayHandle !== handle) trigger.dataset.xrayHandle = handle;
+      if (trigger.title !== title) trigger.title = title;
     }
 
-    function renderPersonalContext(
-      host: HTMLElement,
-      handle: string,
-      fontSize: string,
-    ) {
+    function renderPersonalContext(host: HTMLElement, handle: string) {
       const profile = personalProfiles[handle.toLowerCase()];
-      let badge = host.querySelector<HTMLElement>('.xray-personal-context');
+      let badge = host.querySelector<HTMLElement>(':scope > .xray-personal-context');
       if (!profile) {
         badge?.remove();
         return;
@@ -464,42 +583,21 @@ export default defineContentScript({
 
       if (!badge) {
         badge = document.createElement('span');
-        badge.className = 'xray-personal-context';
-        badge.style.cssText = [
-          `font-family:${FONT_FAMILY}`,
-          'display:inline-flex',
-          'align-items:center',
-          'align-self:center',
-          'gap:3px',
-          'margin-left:6px',
-          'padding:0 6px',
-          'height:1.45em',
-          'border-radius:4px',
-          `font-size:${fontSize}`,
-          'font-weight:500',
-          'line-height:1',
-          'color:inherit',
-          'background:rgba(127,127,127,0.2)',
-          'white-space:nowrap',
-          'vertical-align:middle',
-        ].join(';');
-        host.appendChild(badge);
+        badge.className = 'xray-pill xray-pill-neutral xray-personal-context';
+        badge.innerHTML = TAG_ICON;
+        badge.appendChild(document.createElement('span'));
+        insertBadge(host, badge);
       }
 
-      badge.replaceChildren();
-      const label = document.createElement('span');
-      label.style.cssText = [
-        'display:block',
-        'max-width:88px',
-        'overflow:hidden',
-        'text-overflow:ellipsis',
-        'white-space:nowrap',
-      ].join(';');
-      label.textContent =
+      // Only touch the DOM when the label changes: any write here re-triggers
+      // the MutationObserver and would otherwise re-render every frame.
+      const text = badge.lastElementChild as HTMLElement;
+      const label =
         profile.tags.length > 0
           ? `${profile.tags[0]}${profile.tags.length > 1 ? ` +${profile.tags.length - 1}` : ''}`
           : 'Note';
-      badge.appendChild(label);
+      if (text.textContent !== label) text.textContent = label;
+
       const description =
         profile.tags.length > 0
           ? `Personal tag: ${profile.tags.join(', ')}${profile.note ? ' · Has private note' : ''}`
@@ -530,214 +628,181 @@ export default defineContentScript({
     }
 
     // ---------------------------------------------------------------------
-    // Handle extraction
+    // Handle discovery
     // ---------------------------------------------------------------------
+    // X's late-2026 redesign dropped every data-testid and moved to Tailwind
+    // utility classes, so we anchor on structure instead of class names:
+    //
+    //  - Post headers, quoted posts, the detail view, "Who to follow" and
+    //    follower lists all render the handle as
+    //      <span class="flex …"><a href="/handle"><span>@handle</span></a></span>
+    //    In-text @mentions are <a href="/handle">@handle</a> (a bare text
+    //    node, no inner span), so requiring the inner span skips them.
+    //  - "X reposted" rows are an svg[data-icon="icon-repost-fill"] followed
+    //    by <div><a href="/handle">Name reposted</a></div>.
     const HREF_RE = /^\/([A-Za-z0-9_]{1,15})$/;
     const AT_RE = /^@([A-Za-z0-9_]{1,15})$/;
 
-    // Returns the screen name plus the element the badges should be appended
-    // to. We prefer the "@handle" line so badges stay inline even on the
-    // tweet-detail page (where User-Name is a vertical column).
-    function findHandleParts(
-      el: HTMLElement,
-    ): { handle: string; host: HTMLElement } | null {
-      const spans = el.querySelectorAll<HTMLElement>('span');
-      for (const span of spans) {
-        const m = (span.textContent || '').match(AT_RE);
-        if (m) return { handle: m[1], host: span.parentElement ?? el };
+    type Surface = 'post' | 'cell' | 'repost';
+    interface Target {
+      handle: string;
+      host: HTMLElement;
+      surface: Surface;
+    }
+
+    function handleTargets(): Target[] {
+      const targets: Target[] = [];
+
+      for (const link of document.querySelectorAll<HTMLAnchorElement>(
+        'a[href^="/"]',
+      )) {
+        if (link.children.length !== 1) continue;
+        const inner = link.firstElementChild;
+        if (!(inner instanceof HTMLSpanElement)) continue;
+        const at = (inner.textContent || '').trim().match(AT_RE);
+        const href = link.getAttribute('href')?.match(HREF_RE);
+        if (!at || !href || at[1].toLowerCase() !== href[1].toLowerCase())
+          continue;
+        const host = link.parentElement;
+        if (!host || host.closest('.xray-personal-editor-root')) continue;
+        targets.push({
+          handle: href[1],
+          host,
+          surface: host.closest('article') ? 'post' : 'cell',
+        });
       }
-      const links = el.querySelectorAll<HTMLAnchorElement>('a[href^="/"]');
-      for (const link of links) {
-        const m = (link.getAttribute('href') || '').match(HREF_RE);
-        if (m) return { handle: m[1], host: el };
+
+      for (const icon of document.querySelectorAll<SVGElement>(
+        'article svg[data-icon="icon-repost-fill"]',
+      )) {
+        if (icon.closest('button')) continue; // the repost action button
+        const row = icon.parentElement?.parentElement;
+        const link = row?.querySelector<HTMLAnchorElement>(':scope > div > a');
+        const href = link?.getAttribute('href')?.match(HREF_RE);
+        if (!link || !href || !link.parentElement) continue;
+        targets.push({ handle: href[1], host: link.parentElement, surface: 'repost' });
       }
-      return null;
+
+      return targets;
+    }
+
+    // X recycles DOM nodes while virtualizing the timeline, so a host can be
+    // reused for a different account. Drop our badges when that happens.
+    function prepareHost(host: HTMLElement, handle: string) {
+      const key = handle.toLowerCase();
+      if (host.dataset.xrayFor === key) return;
+      host
+        .querySelectorAll(
+          ':scope > .xray-followers, :scope > .xray-newacct, :scope > .xray-followsyou, :scope > .xray-personal-context',
+        )
+        .forEach((el) => el.remove());
+      host.dataset.xrayFor = key;
     }
 
     // ---------------------------------------------------------------------
     // Badge rendering (idempotent — safe to call every frame)
     // ---------------------------------------------------------------------
-    const resolved = new WeakMap<HTMLElement, { host: HTMLElement; handle: string }>();
+    // Badges arrive at different times (a tag pill can render before the
+    // follower count is known), so insert each one at its canonical slot:
+    // count first, right after the @handle, then the pills.
+    const BADGE_ORDER = [
+      'xray-followers',
+      'xray-newacct',
+      'xray-followsyou',
+      'xray-personal-context',
+    ];
+
+    function insertBadge(host: HTMLElement, badge: HTMLElement) {
+      const rank = (el: Element) =>
+        BADGE_ORDER.findIndex((name) => el.classList.contains(name));
+      const mine = rank(badge);
+      const next = Array.from(host.children).find((child) => {
+        const r = rank(child);
+        return r !== -1 && r > mine;
+      });
+      host.insertBefore(badge, next ?? null);
+    }
 
     function renderFollowers(
       host: HTMLElement,
       info: UserInfo,
-      fontSize: string,
       handle: string,
+      compact = false,
     ) {
-      if (info.followers !== undefined) {
-        let badge = host.querySelector<HTMLElement>('.xray-followers');
-        if (!badge) {
-          badge = document.createElement('span');
-          badge.className = 'xray-followers';
-          badge.style.cssText = [
-            `font-family:${FONT_FAMILY}`,
-            `font-size:${fontSize}`,
-            'font-weight:400',
-            'margin-left:4px',
-            'color:inherit',
-            'white-space:nowrap',
-          ].join(';');
-          host.appendChild(badge);
-        }
-        const label = followersLabel(info.followers);
-        if (badge.textContent !== label) {
-          badge.textContent = label;
-        }
-        configurePersonalTrigger(
-          badge,
-          handle,
-          `${info.followers.toLocaleString()} followers`,
-        );
+      if (info.followers === undefined) return;
+      let badge = host.querySelector<HTMLElement>(':scope > .xray-followers');
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'xray-followers';
+        insertBadge(host, badge);
       }
+      const label = compact
+        ? formatCount(info.followers)
+        : followersLabel(info.followers);
+      if (badge.textContent !== label) badge.textContent = label;
+      configurePersonalTrigger(
+        badge,
+        handle,
+        `${info.followers.toLocaleString()} followers`,
+      );
     }
 
-    function renderHost(
-      host: HTMLElement,
-      info: UserInfo,
-      fontSize: string,
-      handle: string,
-    ) {
+    function renderHost(host: HTMLElement, info: UserInfo, handle: string) {
       // --- followers ---
-      renderFollowers(host, info, fontSize, handle);
+      renderFollowers(host, info, handle);
 
       // --- new account ---
       const isNew =
         newAccountEnabled &&
         info.createdAt !== undefined &&
         Date.now() - info.createdAt < newAccountDays * 86_400_000;
-      let newBadge = host.querySelector<HTMLElement>('.xray-newacct');
+      let newBadge = host.querySelector<HTMLElement>(':scope > .xray-newacct');
       if (isNew) {
         if (!newBadge) {
           newBadge = document.createElement('span');
-          newBadge.className = 'xray-newacct';
-          newBadge.style.cssText = [
-            `font-family:${FONT_FAMILY}`,
-            'display:inline-flex',
-            'align-items:center',
-            'align-self:center',
-            'gap:2px',
-            'margin-left:6px',
-            'padding:0 6px',
-            'height:1.25em',
-            'border-radius:4px',
-            'font-size:12px',
-            'font-weight:600',
-            'line-height:1',
-            'color:rgb(29,155,240)',
-            'background:rgba(29,155,240,0.1)',
-            'white-space:nowrap',
-            'vertical-align:middle',
-          ].join(';');
-          newBadge.innerHTML = INFO_ICON;
+          newBadge.className = 'xray-pill xray-pill-brand xray-newacct';
+          newBadge.innerHTML = SPARK_ICON;
           newBadge.appendChild(document.createElement('span'));
-          host.appendChild(newBadge);
+          insertBadge(host, newBadge);
         }
         const text = newBadge.lastElementChild as HTMLElement;
-        const label = ageLabel(info.createdAt!);
+        const label = `New · ${ageLabel(info.createdAt!)}`;
         if (text.textContent !== label) text.textContent = label;
-        newBadge.title = joinedTitle(info.createdAt!);
+        const title = joinedTitle(info.createdAt!);
+        if (newBadge.title !== title) newBadge.title = title;
       } else if (newBadge) {
         newBadge.remove();
       }
 
       // --- follows you ---
       const showFollows = followsYouEnabled && info.followsYou === true;
-      let followsBadge = host.querySelector<HTMLElement>('.xray-followsyou');
+      let followsBadge = host.querySelector<HTMLElement>(':scope > .xray-followsyou');
       if (showFollows) {
         if (!followsBadge) {
           followsBadge = document.createElement('span');
-          followsBadge.className = 'xray-followsyou';
+          followsBadge.className = 'xray-pill xray-pill-neutral xray-followsyou';
           followsBadge.textContent = 'Follows you';
-          followsBadge.style.cssText = [
-            `font-family:${FONT_FAMILY}`,
-            'display:inline-flex',
-            'align-items:center',
-            'align-self:center',
-            'margin-left:6px',
-            'padding:0 6px',
-            'height:1.45em',
-            'border-radius:4px',
-            'font-size:11px',
-            'font-weight:500',
-            'line-height:1',
-            'color:inherit',
-            'background:rgba(127,127,127,0.2)',
-            'white-space:nowrap',
-            'vertical-align:middle',
-          ].join(';');
-          host.appendChild(followsBadge);
+          insertBadge(host, followsBadge);
         }
       } else if (followsBadge) {
         followsBadge.remove();
       }
     }
 
-    // Tweet authors (regular + quoted tweets + detail view).
-    function injectNames() {
-      const nameEls = document.querySelectorAll<HTMLElement>(
-        '[data-testid="User-Name"]',
-      );
-      for (const el of nameEls) {
-        let entry = resolved.get(el);
-        if (!entry) {
-          const parts = findHandleParts(el);
-          if (!parts) continue;
-          entry = parts;
-          resolved.set(el, entry);
-        }
-        const info = users.get(entry.handle.toLowerCase());
-        if (info) renderHost(entry.host, info, '15px', entry.handle);
-        renderPersonalContext(entry.host, entry.handle, '12px');
-      }
-    }
-
-    // "X reposted" headers — show the reposter's stats.
-    function injectReposts() {
-      const ctxEls = document.querySelectorAll<HTMLElement>(
-        '[data-testid="socialContext"]',
-      );
-      for (const el of ctxEls) {
-        let entry = resolved.get(el);
-        if (!entry) {
-          const anchor = el.closest<HTMLAnchorElement>('a[href^="/"]');
-          const m = anchor?.getAttribute('href')?.match(HREF_RE);
-          if (!m) continue; // e.g. "You reposted" has no profile link
-          entry = { handle: m[1], host: el };
-          resolved.set(el, entry);
-        }
-        const info = users.get(entry.handle.toLowerCase());
-        if (info) renderHost(entry.host, info, '13px', entry.handle);
-        renderPersonalContext(entry.host, entry.handle, '11px');
-      }
-    }
-
-    // User cards in follower/following lists and the "Who to follow" module.
-    // Both surfaces use UserCell, even though one is a button and the other a
-    // list item. Render only the follower count here because X can already
-    // include its own "Follows you" indicator inside these cards.
-    function injectUserCells() {
-      const cells = document.querySelectorAll<HTMLElement>(
-        '[data-testid="UserCell"]',
-      );
-      for (const cell of cells) {
-        let entry = resolved.get(cell);
-        if (!entry) {
-          const parts = findHandleParts(cell);
-          if (!parts) continue;
-          entry = parts;
-          resolved.set(cell, entry);
-        }
-        const info = users.get(entry.handle.toLowerCase());
-        if (info) renderFollowers(entry.host, info, '15px', entry.handle);
-        renderPersonalContext(entry.host, entry.handle, '11px');
-      }
-    }
-
     function injectBadges() {
-      injectNames();
-      injectReposts();
-      injectUserCells();
+      ensureStyles();
+      for (const { handle, host, surface } of handleTargets()) {
+        prepareHost(host, handle);
+        const info = users.get(handle.toLowerCase());
+        if (surface === 'cell') {
+          // User cells: follower count only (X shows its own "Follows you"),
+          // compact so it doesn't squeeze the @handle next to a Follow button.
+          if (info) renderFollowers(host, info, handle, true);
+        } else if (info) {
+          renderHost(host, info, handle);
+        }
+        renderPersonalContext(host, handle);
+      }
     }
 
     let scheduled = false;

@@ -43,8 +43,27 @@ function App() {
 
   return (
     <div className="xray-popup">
-      <h1>XRay</h1>
-      <p className="subtitle">Profile insights in your timeline</p>
+      <header className="header">
+        <span className="logo" aria-hidden="true">
+          <svg viewBox="0 0 512 512" width="26" height="26" fill="none">
+            <path
+              fill="currentColor"
+              fillRule="evenodd"
+              clipRule="evenodd"
+              d="M271.795 224.82L353.218 138.533H380.204L380.096 138.652L283.787 240.745L371.96 357.767C373.025 359.176 373.69 360.846 373.885 362.602C374.08 364.357 373.798 366.133 373.068 367.741C372.338 369.35 371.188 370.731 369.738 371.74C368.288 372.75 366.593 373.349 364.832 373.475H309.625C308.225 373.379 306.863 372.981 305.631 372.31C304.399 371.639 303.326 370.71 302.486 369.586L240.443 287.242L159.497 373.475H131.796L228.451 271.317L140.278 154.295C139.178 152.838 138.505 151.102 138.337 149.283C138.169 147.465 138.512 145.635 139.327 144C140.142 142.366 141.397 140.991 142.951 140.031C144.504 139.071 146.295 138.563 148.122 138.565H201.909C204.997 138.565 207.9 140.017 209.752 142.476L271.795 224.82ZM263.529 246.487C263.257 246.166 263.004 245.83 262.771 245.479L197.012 158.206H167.817L315.226 353.856H344.432L263.529 246.487Z"
+            />
+            <path
+              stroke="currentColor"
+              strokeWidth="26"
+              d="M37 111V52C37 40.402 46.402 31 58 31H117M477 111V52C477 40.402 467.598 31 456 31H397M37 391V450C37 461.598 46.402 471 58 471H117M477 391V450C477 461.598 467.598 471 456 471H397"
+            />
+          </svg>
+        </span>
+        <div>
+          <h1>XRay</h1>
+          <p className="subtitle">Profile insights in your timeline</p>
+        </div>
+      </header>
 
       <hr className="divider" />
 
@@ -158,7 +177,7 @@ function App() {
         </svg>
         <div className="row-text">
           <span className="field-label">Personal tags &amp; notes</span>
-          <span className="hint">Click any XRay follower count to add one</span>
+          <span className="hint">Click any follower count to add one</span>
         </div>
       </div>
 
