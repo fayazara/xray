@@ -61,3 +61,9 @@ export const personalProfilesItem = storage.defineItem<PersonalProfiles>(
   'local:personalProfiles',
   { fallback: {} },
 );
+
+/** Show the view count on tweets in the timeline (X hides it there). */
+export const viewsEnabledItem = storage.defineItem<boolean>(
+  'local:viewsEnabled',
+  { fallback: true },
+);

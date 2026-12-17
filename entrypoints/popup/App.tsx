@@ -4,6 +4,7 @@ import {
   newAccountEnabledItem,
   newAccountDaysItem,
   followsYouEnabledItem,
+  viewsEnabledItem,
   personalProfilesItem,
   NEW_ACCOUNT_OPTIONS,
   type DisplayMode,
@@ -311,6 +312,7 @@ function App() {
   const [newEnabled, setNewEnabled] = useState(false);
   const [newDays, setNewDays] = useState(30);
   const [followsYou, setFollowsYou] = useState(false);
+  const [views, setViews] = useState(true);
   const [profiles, setProfiles] = useState<PersonalProfiles>({});
 
   useEffect(() => {
@@ -318,6 +320,7 @@ function App() {
     newAccountEnabledItem.getValue().then(setNewEnabled);
     newAccountDaysItem.getValue().then(setNewDays);
     followsYouEnabledItem.getValue().then(setFollowsYou);
+    viewsEnabledItem.getValue().then(setViews);
     personalProfilesItem.getValue().then(setProfiles);
     return personalProfilesItem.watch((v) => setProfiles(v ?? {}));
   }, []);
@@ -401,6 +404,21 @@ function App() {
               onChange={(v) => {
                 setFollowsYou(v);
                 void followsYouEnabledItem.setValue(v);
+              }}
+            />
+          </div>
+
+          <div className="group-row">
+            <div className="row-text">
+              <span className="row-label">Post views</span>
+              <span className="row-hint">View counts on posts in your timeline</span>
+            </div>
+            <Toggle
+              label="Post views"
+              checked={views}
+              onChange={(v) => {
+                setViews(v);
+                void viewsEnabledItem.setValue(v);
               }}
             />
           </div>

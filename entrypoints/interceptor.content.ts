@@ -1,6 +1,6 @@
 // Runs in the MAIN world so it can patch the page's own fetch/XHR and read
-// the GraphQL responses (which already include follower counts). It does NOT
-// touch the DOM or storage — it just forwards harvested counts to the
+// the GraphQL responses (which already include follower and view counts). It
+// does NOT touch the DOM or storage — it just forwards harvested counts to the
 // isolated-world UI script via window.postMessage.
 export default defineContentScript({
   matches: ['*://x.com/*', '*://twitter.com/*'],
@@ -21,13 +21,30 @@ export default defineContentScript({
       );
     }
 
-    // Recursively walk a parsed JSON payload looking for user objects.
+    function postViews(tweetId: string, views: number) {
+      window.postMessage(
+        { __xrayViews: true, tweetId, views },
+        window.location.origin,
+      );
+    }
+
+    // Recursively walk a parsed JSON payload looking for user and tweet
+    // objects.
     function harvest(node: any, depth = 0) {
       if (!node || typeof node !== 'object' || depth > 25) return;
 
       if (Array.isArray(node)) {
         for (const item of node) harvest(item, depth + 1);
         return;
+      }
+
+      // Tweet objects still carry `views.count` (a numeric string) even
+      // though X no longer renders it in the timeline.
+      const tweetId = node?.rest_id ?? node?.legacy?.id_str;
+      const viewsRaw = node?.views?.count;
+      if (typeof tweetId === 'string' && viewsRaw !== undefined) {
+        const views = Number(viewsRaw);
+        if (Number.isFinite(views)) postViews(tweetId, views);
       }
 
       const screenName =
