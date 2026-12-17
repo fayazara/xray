@@ -4,6 +4,7 @@ import {
   newAccountDaysItem,
   followsYouEnabledItem,
   personalProfilesItem,
+  viewsEnabledItem,
   type DisplayMode,
   type PersonalProfiles,
 } from '@/utils/settings';
@@ -25,6 +26,8 @@ export default defineContentScript({
   async main() {
     // screen_name (lowercased) -> info
     const users = new Map<string, UserInfo>();
+    // post id -> view count
+    const postViews = new Map<string, number>();
 
     let displayMode: DisplayMode = await displayModeItem.getValue();
     let newAccountEnabled = await newAccountEnabledItem.getValue();
@@ -32,11 +35,23 @@ export default defineContentScript({
     let followsYouEnabled = await followsYouEnabledItem.getValue();
     let personalProfiles: PersonalProfiles =
       await personalProfilesItem.getValue();
+    let viewsEnabled = await viewsEnabledItem.getValue();
 
     // ---- receive data from the MAIN-world interceptor -------------------
     window.addEventListener('message', (event) => {
       if (event.source !== window) return;
       const data = event.data;
+      if (
+        data?.__xrayViews === true &&
+        typeof data.tweetId === 'string' &&
+        typeof data.views === 'number'
+      ) {
+        if (postViews.get(data.tweetId) !== data.views) {
+          postViews.set(data.tweetId, data.views);
+          scheduleInject();
+        }
+        return;
+      }
       if (!data || data.__xrayFollowers !== true) return;
       if (typeof data.screenName !== 'string') return;
 
@@ -136,6 +151,11 @@ export default defineContentScript({
       personalProfiles = v;
       scheduleInject();
     });
+    viewsEnabledItem.watch((v) => {
+      viewsEnabled = v;
+      if (v) scheduleInject();
+      else document.querySelectorAll('.xray-views').forEach((el) => el.remove());
+    });
 
     // ---------------------------------------------------------------------
     // Design tokens
@@ -233,6 +253,21 @@ export default defineContentScript({
            middot sits 4px from the handle, like X's own "· 6m". */
         :is([class~="flex"], [class~="inline-flex"]) > .xray-followers { margin-inline-start: -4px; }
         :is([class~="flex"], [class~="inline-flex"]) > .xray-pill { margin-inline-start: 0; }
+
+        /* View count in a post's action row, styled like X's own counts. */
+        .xray-views {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          flex: none;
+          color: ${T.fgSecondary};
+          font-family: ${T.font};
+          font-size: 13px;
+          line-height: 16px;
+          white-space: nowrap;
+          cursor: default;
+        }
+        .xray-views svg { flex: none; width: 18px; height: 18px; }
 
         /* X rounds with squircles where the browser supports it. */
         @supports (corner-shape: squircle) {
@@ -889,8 +924,132 @@ export default defineContentScript({
       }
     }
 
+    // ---------------------------------------------------------------------
+    // Post views
+    // ---------------------------------------------------------------------
+    // X hides view counts in the timeline but still sends `views.count` with
+    // every post. Without data-testids, find the action row by structure:
+    // the bottom-most element in the post with 4+ children holding buttons.
+    // Each post gets data-xray-views = ok | no-id | no-data | no-row | native
+    // so it's easy to see in DevTools why a count is missing.
+    const VIEWS_ICON =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M5 20v-6M10 20V9M15 20v-8M20 20V4"/></svg>';
+    const STATUS_HREF_RE = /^\/[A-Za-z0-9_]{1,15}\/status\/(\d+)\/?$/;
+
+    function postIdOf(article: HTMLElement): string | undefined {
+      const timeLink = article.querySelector('time')?.closest('a');
+      const fromTime = timeLink?.getAttribute('href')?.match(STATUS_HREF_RE);
+      if (fromTime) return fromTime[1];
+      for (const a of article.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]')) {
+        const m = a.getAttribute('href')?.match(STATUS_HREF_RE);
+        if (m) return m[1];
+      }
+      return undefined;
+    }
+
+    function isLikeButton(btn: Element): boolean {
+      const label = (btn.getAttribute('aria-label') || '').toLowerCase();
+      if (/\blike|\bunlike/.test(label)) return true;
+      const icon = btn.querySelector('svg[data-icon]')?.getAttribute('data-icon') || '';
+      return /like|heart/i.test(icon);
+    }
+
+    function actionRowOf(
+      article: HTMLElement,
+    ): { row: HTMLElement; after: Element } | null {
+      const own = (el: Element) => el.closest('article') === article;
+
+      // Preferred: walk up from the like button to the row of 4+ actions.
+      const like = Array.from(article.querySelectorAll('button')).find(
+        (b) => own(b) && isLikeButton(b),
+      );
+      if (like) {
+        let cell: Element = like;
+        let row = like.parentElement;
+        while (row && row !== article) {
+          const actions = Array.from(row.children).filter(
+            (c) => c.matches('button') || c.querySelector('button'),
+          );
+          if (actions.length >= 4) return { row, after: cell };
+          cell = row;
+          row = row.parentElement;
+        }
+      }
+
+      // Fallback: last element with 4+ button-holding children; insert after
+      // the third (reply, repost, like).
+      const candidates = Array.from(
+        article.querySelectorAll<HTMLElement>('div, footer, section'),
+      ).filter((el) => {
+        if (!own(el)) return false;
+        const actions = Array.from(el.children).filter(
+          (c) => !c.classList.contains('xray-views') &&
+            (c.matches('button') || c.querySelector('button')),
+        );
+        return actions.length >= 4;
+      });
+      const row = candidates.at(-1);
+      if (!row) return null;
+      const actions = Array.from(row.children).filter(
+        (c) => !c.classList.contains('xray-views') &&
+          (c.matches('button') || c.querySelector('button')),
+      );
+      return { row, after: actions[2] };
+    }
+
+    function injectViews() {
+      const focal = location.pathname.match(/\/status\/(\d+)/)?.[1];
+      for (const article of document.querySelectorAll<HTMLElement>('article')) {
+        const existing = article.querySelector<HTMLElement>('.xray-views');
+        const id = postIdOf(article);
+        const views = id ? postViews.get(id) : undefined;
+        let state: string;
+        if (!id) state = 'no-id';
+        else if (id === focal || article.querySelector('a[href$="/analytics"]'))
+          state = 'native'; // X shows views itself here
+        else if (views === undefined) state = 'no-data';
+        else state = 'ok';
+
+        if (state !== 'ok') {
+          existing?.remove();
+          article.dataset.xrayViews = state;
+          continue;
+        }
+
+        let badge = existing;
+        // X recycles rows; a badge left from another post gets rebuilt.
+        if (badge && badge.dataset.xrayPost !== id) {
+          badge.remove();
+          badge = null;
+        }
+        if (!badge) {
+          const slot = actionRowOf(article);
+          if (!slot) {
+            article.dataset.xrayViews = 'no-row';
+            continue;
+          }
+          badge = document.createElement('div');
+          badge.className = 'xray-views';
+          badge.innerHTML = VIEWS_ICON;
+          badge.appendChild(document.createElement('span'));
+          slot.after.after(badge);
+        }
+        badge.dataset.xrayPost = id;
+        const label = formatCount(views!);
+        const text = badge.lastElementChild as HTMLElement;
+        if (text.textContent !== label) text.textContent = label;
+        const title = `${views!.toLocaleString()} views`;
+        if (badge.title !== title) {
+          badge.title = title;
+          badge.setAttribute('aria-label', title);
+        }
+        article.dataset.xrayViews = 'ok';
+      }
+    }
+
     function injectBadges() {
       ensureStyles();
+      if (viewsEnabled) injectViews();
       for (const { handle, host, surface } of handleTargets()) {
         prepareHost(host, handle);
         const info = users.get(handle.toLowerCase());

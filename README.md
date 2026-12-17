@@ -12,6 +12,7 @@ It works by reading the data X already loads on the page — no API keys, no ext
   follower/following lists, and "Who to follow")
 - "New account" badge for accounts younger than a threshold you pick
 - "Follows you" badge
+- View counts on posts in the timeline (X now only shows them on the open post)
 - Private personal tags and notes, stored only in the browser
 - A searchable list of everyone you've tagged, right in the popup
 - Compact (`1.2K`) or full (`1.2K followers`) display
